@@ -1,0 +1,16 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('dudka', {
+  api: (method, path, body) => ipcRenderer.invoke('api', method, path, body),
+  hasSession: () => ipcRenderer.invoke('session:has'),
+  loginStart: () => ipcRenderer.invoke('login:start'),
+  loginPoll: () => ipcRenderer.invoke('login:poll'),
+  logout: () => ipcRenderer.invoke('session:clear'),
+  setPass: (p) => ipcRenderer.invoke('pass:set', p),
+  attention: () => ipcRenderer.invoke('attention'),
+  focus: () => ipcRenderer.invoke('focus'),
+  version: () => ipcRenderer.invoke('version'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdate: (cb) => ipcRenderer.on('update', (_e, d) => cb(d)),
+});
