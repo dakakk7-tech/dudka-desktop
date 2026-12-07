@@ -1,0 +1,196 @@
+// Дудка Smoke — программа управления для Windows.
+// Самостоятельное приложение: собственный интерфейс, прямое подключение к серверу магазина.
+const { app, BrowserWindow, Menu, shell, ipcMain, safeStorage } = require('electron');
+const { autoUpdater } = require('electron-updater');
+const path = require('path');
+const fs = require('fs');
+
+const SERVER = 'https://45-10-219-56.sslip.io';
+const API = SERVER + '/api';
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 DudkaDesktop/' +
+  app.getVersion();
+
+let win = null;
+let sess = { token: '', pass: '', passExp: 0 }; // ключ входа и пропуск двухэтапной проверки
+let pending = null; // идущий вход по коду {id, secret}
+
+app.setAppUserModelId('ru.dudkasmoke.desktop');
+
+/* ---------- хранение входа (шифруется средствами Windows) ---------- */
+const sessFile = () => path.join(app.getPath('userData'), 'session.bin');
+function loadSession() {
+  try {
+    const b = fs.readFileSync(sessFile());
+    const s = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : b.toString('utf8');
+    const o = JSON.parse(s);
+    sess = { token: o.token || '', pass: o.pass || '', passExp: o.passExp || 0 };
+  } catch {
+    sess = { token: '', pass: '', passExp: 0 };
+  }
+}
+function saveSession() {
+  try {
+    if (!sess.token) {
+      fs.rmSync(sessFile(), { force: true });
+      return;
+    }
+    const j = JSON.stringify(sess);
+    fs.mkdirSync(path.dirname(sessFile()), { recursive: true });
+    fs.writeFileSync(sessFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(j) : Buffer.from(j));
+  } catch {
+    /* не критично */
+  }
+}
+
+/* ---------- запросы к серверу ---------- */
+async function call(method, p, body, withAuth = true) {
+  if (typeof p !== 'string' || !p.startsWith('/') || p.includes('..')) throw new Error('bad path');
+  const headers = { 'User-Agent': UA, Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (withAuth && sess.token) {
+    if (sess.pass && sess.passExp * 1000 < Date.now()) sess.pass = '';
+    headers.Authorization = `pc ${sess.token}${sess.pass ? ' ' + sess.pass : ''}`;
+  }
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(API + p, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal: ctl.signal });
+    let data = null;
+    const txt = await r.text();
+    try {
+      data = txt ? JSON.parse(txt) : null;
+    } catch {
+      data = { message: txt.slice(0, 200) };
+    }
+    return { ok: r.ok, status: r.status, data };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+ipcMain.handle('api', (_e, method, p, body) => {
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new Error('bad method');
+  return call(method, p, body);
+});
+ipcMain.handle('session:has', () => !!sess.token);
+ipcMain.handle('login:start', async () => {
+  const r = await call('POST', '/pc/start', {}, false);
+  if (!r.ok) return { error: r.data?.message || r.data?.error || 'Не удалось получить код', status: r.status };
+  pending = { id: r.data.id, secret: r.data.secret };
+  return { code: r.data.code, expiresIn: r.data.expiresIn };
+});
+ipcMain.handle('login:poll', async () => {
+  if (!pending) return 'expired';
+  const r = await call('POST', '/pc/poll', pending, false);
+  if (!r.ok) return 'pending';
+  if (r.data?.status === 'ok') {
+    sess = { token: `${pending.id}.${pending.secret}`, pass: '', passExp: 0 };
+    pending = null;
+    saveSession();
+    return 'ok';
+  }
+  if (r.data?.status === 'expired') {
+    pending = null;
+    return 'expired';
+  }
+  return 'pending';
+});
+ipcMain.handle('session:clear', async () => {
+  try {
+    await call('POST', '/pc/logout', {});
+  } catch {
+    /* всё равно выходим */
+  }
+  sess = { token: '', pass: '', passExp: 0 };
+  saveSession();
+  return true;
+});
+ipcMain.handle('pass:set', (_e, pass) => {
+  const exp = Number(String(pass).split('.')[0]);
+  sess.pass = String(pass);
+  sess.passExp = Number.isFinite(exp) ? exp : 0;
+  saveSession();
+  return true;
+});
+ipcMain.handle('attention', () => {
+  if (win && !win.isFocused()) {
+    win.flashFrame(true);
+    win.once('focus', () => win && win.flashFrame(false));
+  }
+});
+ipcMain.handle('focus', () => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+ipcMain.handle('version', () => app.getVersion());
+
+/* ---------- автообновление программы (из GitHub Releases) ---------- */
+const tell = (d) => { if (win && !win.isDestroyed()) win.webContents.send('update', d); };
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-available', (i) => tell({ state: 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) => tell({ state: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => tell({ state: 'ready', version: i.version }));
+  autoUpdater.on('error', () => { /* сеть или GitHub недоступны: попробуем позже */ });
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 8000);
+  setInterval(check, 30 * 60 * 1000);
+}
+ipcMain.handle('update:install', () => autoUpdater.quitAndInstall(false, true));
+
+/* ---------- окно ---------- */
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 700,
+    title: 'Дудка Smoke — управление',
+    backgroundColor: '#0b0f14',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false, // уведомления о заказах должны идти и в свёрнутом окне
+      autoplayPolicy: 'no-user-gesture-required', // звук нового заказа
+    },
+  });
+  Menu.setApplicationMenu(null);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('file://')) {
+      e.preventDefault();
+      if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    }
+  });
+  win.on('page-title-updated', (e) => e.preventDefault());
+  void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(() => {
+    loadSession();
+    createWindow();
+    setupUpdates();
+  });
+  app.on('window-all-closed', () => app.quit());
+}
