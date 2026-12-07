@@ -1,0 +1,169 @@
+import { $, $$, api, esc, money, every, on, emit, state, setSound, chime, notify, toast, icon } from './core.js';
+import { showLogin } from './login.js';
+import * as dash from './dash.js';
+import * as orders from './orders.js';
+import * as support from './support.js';
+import * as couriers from './couriers.js';
+import * as analytics from './analytics.js';
+import * as health from './health.js';
+
+const VIEWS = {
+  dash: { m: dash, name: 'Обзор', ic: 'home' },
+  orders: { m: orders, name: 'Заказы', ic: 'box' },
+  support: { m: support, name: 'Поддержка', ic: 'chat' },
+  couriers: { m: couriers, name: 'Курьеры', ic: 'map' },
+  analytics: { m: analytics, name: 'Аналитика', ic: 'chart', roles: ['FOUNDER', 'ADMIN'] },
+  server: { m: health, name: 'Сервер', ic: 'pulse', roles: ['FOUNDER', 'ADMIN'] },
+};
+const visible = () => Object.entries(VIEWS).filter(([, v]) => !v.roles || v.roles.includes(state.role));
+const ROLE_NAME = { FOUNDER: 'Основатель', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
+const root = $('#root');
+let cur = null, unmount = null, stops = [];
+
+function stopAll() { stops.forEach((s) => s()); stops = []; if (unmount) { unmount(); unmount = null; } }
+
+/* ---------- вход ---------- */
+function login() {
+  stopAll();
+  const off = showLogin(root, () => { off(); boot(); });
+  stops.push(off);
+}
+on('logout', async () => { await window.dudka.logout(); login(); });
+on('twofa-setup', () => toast('Нужна двухэтапная проверка', 'Включите её в Telegram: управление → безопасность.', 'warn'));
+
+/* ---------- каркас ---------- */
+function shell(me) {
+  root.innerHTML = `<aside class="side">
+      <div class="brand"><div class="logo">Д</div><div><b>Дудка Smoke</b><span>Управление</span></div></div>
+      <nav class="nav">${visible().map(([k, v]) => `<button data-v="${k}">${icon(v.ic)}${v.name}<span class="badge" id="b-${k}" style="display:none"></span></button>`).join('')}</nav>
+      <div class="grow"></div>
+      <div id="upd"></div>
+      <div class="conn"><span class="dot" id="dot"></span><span id="ctext">На связи</span><span id="ver" style="margin-left:auto;color:var(--dim)"></span><button class="iconbtn" id="updchk" title="Проверить обновления" style="width:26px;height:26px"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
+      <div class="me"><div class="avatar">${esc((me.name || '?')[0].toUpperCase())}</div>
+        <div class="who"><b>${esc(me.name)}</b><small>${esc(ROLE_NAME[me.role] || me.role)}</small></div>
+        <button class="iconbtn" id="snd" title="Звук уведомлений"></button>
+        <button class="iconbtn" id="out" title="Выйти">${icon('out')}</button></div>
+    </aside><main><div class="top"><div><h1 id="h1"></h1><div class="sub" id="sub"></div></div></div><div class="view" id="view"></div></main>`;
+  $$('.nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
+  const snd = () => { $('#snd').innerHTML = icon(state.sound ? 'bell' : 'mute'); $('#snd').style.color = state.sound ? 'var(--accent)' : ''; };
+  snd();
+  $('#snd').onclick = () => { setSound(!state.sound); snd(); if (state.sound) chime('support'); };
+  $('#out').onclick = async () => { if (confirm('Выйти из программы на этом компьютере?')) { await window.dudka.logout(); login(); } };
+  window.dudka.version().then((v) => { $('#ver').textContent = 'v' + v; }).catch(() => {});
+  $('#updchk').onclick = async () => {
+    const r = await window.dudka.checkUpdate();
+    if (r === 'dev') toast('Проверка обновлений', 'В режиме разработки отключена');
+    else if (r === 'error') toast('Проверка обновлений', 'Не удалось связаться с GitHub', 'warn');
+  };
+  let lastInput = Date.now(), ready = false;
+  ['mousemove', 'keydown', 'mousedown', 'wheel'].forEach((ev) => addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true }));
+  // Новая версия ставится сама, когда за компьютером никого нет 2 минуты
+  setInterval(() => { if (ready && Date.now() - lastInput > 120000) window.dudka.installUpdate(); }, 20000);
+  window.dudka.onUpdate((u) => {
+    if (u.state === 'latest') { toast('Обновления', 'У вас последняя версия'); return; }
+    if (u.state === 'error') return;
+    if (u.state === 'ready') ready = true;
+    const el = $('#upd');
+    if (!el) return;
+    if (u.state === 'downloading') el.innerHTML = `<div class="upd"><b>Обновление</b><span>Загружаю${u.version ? ' версию ' + esc(u.version) : ''}… ${u.percent || 0}%</span><i style="width:${u.percent || 0}%"></i></div>`;
+    else if (u.state === 'ready') {
+      el.innerHTML = `<div class="upd ready"><b>Обновление готово</b><span>Версия ${esc(u.version)}. Поставится сама, когда вы отойдёте.</span><button class="btn primary sm" id="updgo">Перезапустить и обновить</button></div>`;
+      $('#updgo').onclick = () => window.dudka.installUpdate();
+      toast('Обновление готово', 'Поставится само, когда вы отойдёте от компьютера.');
+    }
+  });
+  on('online', (v) => { $('#dot').classList.toggle('off', !v); $('#ctext').textContent = v ? 'На связи' : 'Нет связи с сервером'; });
+}
+
+function go(name, arg) {
+  if (unmount) { unmount(); unmount = null; }
+  cur = name;
+  $$('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === name));
+  const v = VIEWS[name].m;
+  $('#h1').textContent = v.title[0];
+  $('#sub').textContent = v.title[1];
+  const box = $('#view');
+  const fresh = box.cloneNode(false);
+  box.replaceWith(fresh);
+  fresh.style.padding = '';
+  unmount = v.mount(fresh, go, arg);
+}
+
+function badges() {
+  const n = state.counts.NEW || 0;
+  const set = (id, val) => { const el = $('#b-' + id); if (!el) return; el.style.display = val ? '' : 'none'; el.textContent = val; el.classList.toggle('pulse', val > 0); };
+  set('orders', n); set('support', state.waiting); set('server', state.serverBad || 0);
+}
+on('counts', badges);
+
+/* ---------- фоновые опросы: уведомления о заказах и обращениях ---------- */
+function startPollers() {
+  let seenOrders = null;
+  stops.push(every(5000, async () => {
+    if (!state.can.orders) return;
+    let d;
+    try { d = await api('GET', '/admin/orders?status=NEW'); } catch (e) { if (e.status === 403 && !/TWO_FA/.test(e.code || '')) state.can.orders = false; return; }
+    state.counts = d.counts || {};
+    if (seenOrders === null) seenOrders = new Set(d.items.map((o) => o.id));
+    else {
+      const fresh = d.items.filter((o) => !seenOrders.has(o.id));
+      fresh.forEach((o) => seenOrders.add(o.id));
+      if (fresh.length) {
+        chime('order');
+        fresh.forEach((o) => { notify(`Новый заказ №${o.number}`, `${o.customerName || ''} · ${money(o.total)}`, 'o' + o.id); toast(`Новый заказ №${o.number}`, `${o.customerName || ''} · ${money(o.total)}`, 'warn'); });
+      }
+    }
+    emit('counts');
+  }));
+  if (['FOUNDER', 'ADMIN'].includes(state.role)) {
+    let lastWarn = 0;
+    stops.push(every(60000, async () => {
+      const s = await api('GET', '/admin/server');
+      const bad = health.judge(s);
+      if (bad.length && Date.now() - lastWarn > 30 * 60000) { lastWarn = Date.now(); chime('support'); notify('Проблема с сервером', bad.join(', '), 'srv'); toast('Проблема с сервером', bad.join(', '), 'err'); }
+      state.serverBad = bad.length;
+      emit('counts');
+    }));
+  }
+  let seenSup = null;
+  stops.push(every(7000, async () => {
+    if (!state.can.support) return;
+    let d;
+    try { d = await api('GET', '/admin/support'); } catch (e) { if (e.status === 403 && !/TWO_FA/.test(e.code || '')) state.can.support = false; return; }
+    state.waiting = d.waiting;
+    const cur2 = new Map(d.items.filter((i) => i.waiting).map((i) => [i.user.id, i]));
+    if (seenSup === null) seenSup = new Map([...cur2].map(([k, v]) => [k, v.at]));
+    else {
+      for (const [id, i] of cur2) {
+        if (!seenSup.has(id) || new Date(i.at) > new Date(seenSup.get(id))) {
+          chime('support');
+          notify('Сообщение от клиента', `${i.user.firstName || 'Клиент'}: ${i.text || '[вложение]'}`, 's' + id);
+          toast(`Сообщение: ${i.user.firstName || 'Клиент'}`, i.text || '[вложение]');
+        }
+        seenSup.set(id, i.at);
+      }
+    }
+    emit('counts');
+  }));
+}
+
+/* ---------- запуск ---------- */
+async function boot() {
+  stopAll();
+  root.innerHTML = '<div class="login"><div class="spin"></div></div>';
+  try {
+    const chk = await api('GET', '/pc/check');
+    state.role = chk.role;
+    shell({ name: chk.name || ROLE_NAME[chk.role] || 'Сотрудник', role: chk.role });
+    startPollers();
+    go('dash');
+  } catch (e) {
+    if (e.status === 401) return login();
+    root.innerHTML = `<div class="login"><div class="card lcard"><div class="big" style="font-size:40px">⚠</div><h2>Нет связи с сервером</h2><div class="muted">${esc(e.message)}</div><button class="btn primary" id="rt" style="margin-top:18px">Повторить</button></div></div>`;
+    $('#rt').onclick = boot;
+  }
+}
+
+(async () => {
+  if (await window.dudka.hasSession()) boot(); else login();
+})();
