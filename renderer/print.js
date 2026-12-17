@@ -51,6 +51,7 @@ export async function checkPrinter() {
   const want = labelPrinter();
   const p = want ? list.find((x) => x.name === want) : list.find((x) => x.isDefault) || list[0];
   if (!p) return { ok: false, text: 'Выбранный принтер не найден: включён ли он и подключён ли кабель?', list };
+  if (p.offline) return { ok: false, text: `Принтер «${p.title}» не подключён: проверьте кабель USB и питание`, list, printer: p }; // CITY_25
   if (p.status && p.status !== 0) return { ok: false, text: `Принтер «${p.title}» найден, но Windows сообщает о проблеме (выключен, нет бумаги или в паузе)`, list, printer: p };
   return { ok: true, text: `Принтер «${p.title}» на связи`, list, printer: p };
 }
