@@ -29,20 +29,20 @@ const VIEWS = {
   orders: { m: orders, name: 'Заказы', ic: 'box' },
   messages: { m: hubMessages, name: 'Сообщения', ic: 'chat', kids: ['support', 'csupport'] },
   couriers: { m: hubCouriers, name: 'Курьеры', ic: 'map', kids: ['couriersMap', 'pay'] },
-  clients: { m: clients, name: 'Клиенты', ic: 'users', roles: ['FOUNDER', 'ADMIN', 'MANAGER'] },
-  reports: { m: hubReports, name: 'Отчёты', ic: 'chart', roles: ['FOUNDER', 'ADMIN'], kids: ['analytics', 'purchasing', 'server'] },
+  clients: { m: clients, name: 'Клиенты', ic: 'users', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'] },
+  reports: { m: hubReports, name: 'Отчёты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], kids: ['analytics', 'purchasing', 'server'] },
   support: { m: support, name: 'Поддержка', ic: 'chat', nav: false },
-  csupport: { m: csupport, name: 'Связь с курьерами', ic: 'chat', roles: ['FOUNDER', 'ADMIN', 'MANAGER'], nav: false },
+  csupport: { m: csupport, name: 'Связь с курьерами', ic: 'chat', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'], nav: false },
   couriersMap: { m: couriers, name: 'Карта', ic: 'map', nav: false },
-  pay: { m: pay, name: 'Выплаты', ic: 'chart', roles: ['FOUNDER', 'ADMIN', 'MANAGER'], nav: false },
-  analytics: { m: analytics, name: 'Аналитика', ic: 'chart', roles: ['FOUNDER', 'ADMIN'], nav: false },
+  pay: { m: pay, name: 'Выплаты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'], nav: false },
+  analytics: { m: analytics, name: 'Аналитика', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   purchasing: { m: purchasing, name: 'Закупка', ic: 'box', roles: ['FOUNDER'], nav: false },
-  server: { m: health, name: 'Сервер', ic: 'pulse', roles: ['FOUNDER', 'ADMIN'], nav: false },
+  server: { m: health, name: 'Сервер', ic: 'pulse', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   settings: { m: settings, name: 'Настройки', ic: 'home', nav: false },
 };
 const ALIAS = { support: 'messages', csupport: 'messages', couriersMap: 'couriers', pay: 'couriers', analytics: 'reports', purchasing: 'reports', server: 'reports' };
 const visible = () => Object.entries(VIEWS).filter(([, v]) => v.nav !== false).filter(([, v]) => !v.roles || v.roles.includes(state.role));
-const ROLE_NAME = { FOUNDER: 'Основатель', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
+const ROLE_NAME = { FOUNDER: 'Основатель', COOWNER: 'Совладелец', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
 const root = $('#root');
 let cur = null, unmount = null, stops = [];
 
@@ -167,7 +167,7 @@ function startPollers() {
     if (seenDone === null) { seenDone = new Set(d.items.map((o) => o.id)); return; }
     d.items.filter((o) => !seenDone.has(o.id)).forEach((o) => { seenDone.add(o.id); showReceipt(o.id, 'done'); });
   }));
-  if (['FOUNDER', 'ADMIN'].includes(state.role)) {
+  if (['FOUNDER', 'COOWNER', 'ADMIN'].includes(state.role)) {
     let lastWarn = 0;
     stops.push(every(60000, async () => {
       const s = await api('GET', '/admin/server');

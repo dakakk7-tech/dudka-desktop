@@ -33,7 +33,7 @@ export function mount(box) {
       p = await api('GET', `/admin/analytics?from=${prevFrom}&to=${prevTo}`).catch(() => null);
     } catch (e) { body.innerHTML = `<div class="card"><div class="empty"><div class="big">⛔</div>${esc(e.message)}</div></div>`; return; }
     let pr = null; // PROFIT_V1: прибыль видит только основатель
-    if (state.role === 'FOUNDER') pr = await api('GET', '/admin/analytics/profit?days=' + days).catch(() => null);
+    if (['FOUNDER', 'COOWNER'].includes(state.role)) pr = await api('GET', '/admin/analytics/profit?days=' + days).catch(() => null);
     $('#rng', box).textContent = `${new Date(a.period.from).toLocaleDateString('ru-RU')} — ${new Date(a.period.to).toLocaleDateString('ru-RU')}`;
     const rep = a.buyers ? Math.round((a.repeatBuyers / a.buyers) * 100) : 0;
     const k = (cls, t, v, d, h) => `<div class="card kpi ${cls}"><div class="t">${t}</div><div class="n" style="font-size:30px">${v}</div><div class="hint">${d || ''} ${h || ''}</div></div>`;

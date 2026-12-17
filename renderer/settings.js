@@ -5,7 +5,7 @@ import { $, $$, esc, state, setSound, setCalm, setTheme, toast, emit, on, pushPr
 
 export const title = ['Настройки', 'Профиль и параметры программы'];
 
-const ROLES = { FOUNDER: 'Основатель', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
+const ROLES = { FOUNDER: 'Основатель', COOWNER: 'Совладелец', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
 const QR_DEFAULT = ['Принято, везите', 'Позвоните клиенту', 'Ожидайте, уточняю', 'Заказ готов, забирайте', 'Проверяю адрес, минуту', 'Клиент не отвечает: подождите 5 минут и завершайте', 'Спасибо, хорошая работа!'];
 const loadQr = () => { try { const v = JSON.parse(localStorage.getItem('dudka-cq') || 'null'); return Array.isArray(v) ? v : QR_DEFAULT.slice(); } catch (e) { return QR_DEFAULT.slice(); } };
 const saveQr = (a) => { try { localStorage.setItem('dudka-cq', JSON.stringify(a)); } catch (e) {} pushPref('all', 'quick', JSON.stringify(a)); };

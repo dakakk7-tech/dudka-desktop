@@ -4,7 +4,7 @@ import { judge as judgeServer } from './health.js';
 export const title = ['Обзор', 'Что происходит в магазине прямо сейчас'];
 
 export function mount(box, nav) {
-  const boss = ['FOUNDER', 'ADMIN'].includes(state.role);
+  const boss = ['FOUNDER', 'COOWNER', 'ADMIN'].includes(state.role);
   box.innerHTML = `${boss ? '<div class="grid g3" id="boss" style="margin-bottom:16px"></div>' : ''}<div class="grid g4" id="kpi"></div>
     <div class="grid g3" style="margin-top:16px;grid-template-columns:1.4fr 1fr 1fr">
       <div class="card"><h3>Свежие заказы</h3><div id="ords"></div></div>

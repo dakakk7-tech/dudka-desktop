@@ -3,7 +3,7 @@ import { smart, $, $$, api, esc, money, dt, ago, every, toast } from './core.js'
 export const title = ['Клиенты', 'Профили, заметки, бонусы и блокировки'];
 
 const LEVELS = { BRONZE: 'Бронза', SILVER: 'Серебро', GOLD: 'Золото', PLATINUM: 'Платина' };
-const ROLES = { CUSTOMER: 'Клиент', WAREHOUSE: 'Склад', MANAGER: 'Менеджер', ADMIN: 'Администратор', FOUNDER: 'Основатель' };
+const ROLES = { CUSTOMER: 'Клиент', WAREHOUSE: 'Склад', MANAGER: 'Менеджер', ADMIN: 'Администратор', COOWNER: 'Совладелец', FOUNDER: 'Основатель' };
 const FILTERS = [['', 'Все'], ['online', 'Сейчас онлайн'], ['blocked', 'Заблокированные'], ['BRONZE', 'Бронза'], ['SILVER', 'Серебро'], ['GOLD', 'Золото'], ['PLATINUM', 'Платина'], ['STAFF', 'Сотрудники']];
 
 function ava(u, size) {
