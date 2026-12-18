@@ -31,6 +31,9 @@ function loadMapLibre() {
 const GEO_KEY = 'dudka-geo-v4'; // v4: старый кэш с ненайденными адресами сброшен
 const CITY = 'Комсомольск-на-Амуре';
 const CENTER = [137.0, 50.55];
+// CITY_MAP_V1: центр карты по городу сотрудника
+const CITY_CENTER = { KMS: [137.0, 50.55], AMR: [136.9, 50.227] };
+let cityCenter = CENTER;
 let geo = {};
 try { geo = JSON.parse(localStorage.getItem(GEO_KEY) || '{}'); } catch { geo = {}; }
 const geoQ = []; let geoBusy = false; let geoErr = '';
@@ -45,7 +48,7 @@ export function geocode(addr) {
 /** Адрес → запросы от точного к простому: без квартиры/подъезда/домофона, потом только улица и дом */
 function addrVariants(addr) {
   const hasCity = /(комсомольск|владивосток|хабаровск|благовещенск|амурск|москв|петербург|новосибирск|екатеринбург)/i.test(addr);
-  const withCity = (t) => (hasCity ? [t] : [t + ', ' + CITY, t]);
+  const withCity = (t) => (hasCity ? [t] : [t + ', ' + (cityCenter === CITY_CENTER.AMR ? 'Амурск' : CITY), t]); // CITY_MAP_V1
   const parts = String(addr).split(',').map((x) => x.trim()).filter(Boolean);
   const clean = parts.filter((p) => !/(^|\s)(кв|квартира|под|подъезд|этаж|эт|домофон|код|офис|оф|комн)\b/i.test(p));
   const c1 = clean.join(', '), c2 = clean.slice(0, 2).join(', ');
@@ -175,9 +178,10 @@ export function mount(box) {
     return v > 90 ? 0 : v;
   };
 
-  loadMapLibre().then((m) => {
+  Promise.all([loadMapLibre(), api('GET', '/admin/city').catch(() => ({}))]).then(([m, cd]) => {
     ml = m;
-    map = new m.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: CENTER, zoom: 11, attributionControl: { compact: true } });
+    cityCenter = CITY_CENTER[cd && cd.city] || CENTER;
+    map = new m.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: cityCenter, zoom: cd && cd.city === 'AMR' ? 12 : 11, attributionControl: { compact: true } });
     map.addControl(new m.NavigationControl({ showCompass: false }), 'top-right');
     map.on('dragstart', () => { if (follow) { follow = null; drawList(); } });
     map.on('load', () => {
@@ -219,7 +223,8 @@ export function mount(box) {
   }
   function fitAll(pts) {
     pts ||= [...data.filter((c) => c.lat != null).map((c) => [c.lon, c.lat]), ...[...dest.values()].filter((e) => e.ll).map((e) => e.ll)];
-    if (!map || !pts.length) return;
+    if (!map) return;
+    if (!pts.length) { map.flyTo({ center: cityCenter, zoom: 12 }); return; }
     if (pts.length === 1) map.flyTo({ center: pts[0], zoom: 14 });
     else { const b = new ml.LngLatBounds(pts[0], pts[0]); pts.forEach((p) => b.extend(p)); map.fitBounds(b, { padding: 90, maxZoom: 15, duration: 700 }); }
   }
