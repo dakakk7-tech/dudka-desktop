@@ -36,7 +36,7 @@ const VIEWS = {
   couriersMap: { m: couriers, name: 'Карта', ic: 'map', nav: false },
   pay: { m: pay, name: 'Выплаты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'], nav: false },
   analytics: { m: analytics, name: 'Аналитика', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
-  purchasing: { m: purchasing, name: 'Закупка', ic: 'box', roles: ['FOUNDER'], nav: false },
+  purchasing: { m: purchasing, name: 'Закупка', ic: 'box', roles: ['FOUNDER', 'COOWNER'], nav: false },
   server: { m: health, name: 'Сервер', ic: 'pulse', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   settings: { m: settings, name: 'Настройки', ic: 'home', nav: false },
 };
