@@ -14,6 +14,9 @@ import * as clients from './clients.js';
 import * as csupport from './csupport.js';
 import * as settings from './settings.js';
 import { makeHub } from './hub.js';
+import * as raffles from './raffles.js'; // RAFFLE_PC
+import * as fees from './fees.js'; // COOWNER_FEE_PC
+import { LEGAL_FOOT, bindLegal } from './legal.js'; // LEGAL_DOCS_API
 
 /* HUB_V1: меню сокращено с 9 до 6 пунктов, остальное во вкладках внутри разделов */
 const hubCtx = {
@@ -23,24 +26,26 @@ const hubCtx = {
 };
 const hubMessages = makeHub(['Сообщения', 'Клиенты и курьеры'], ['support', 'csupport'], { support: 'Клиенты', csupport: 'Курьеры' }, hubCtx);
 const hubCouriers = makeHub(['Курьеры', 'Карта и выплаты'], ['couriersMap', 'pay'], { couriersMap: 'Карта', pay: 'Выплаты' }, hubCtx);
-const hubReports = makeHub(['Отчёты', 'Аналитика, закупка и состояние сервера'], ['analytics', 'purchasing', 'server'], { analytics: 'Аналитика', purchasing: 'Закупка', server: 'Сервер' }, hubCtx);
+const hubReports = makeHub(['Отчёты', 'Аналитика, закупка, отчисления и сервер'], ['analytics', 'purchasing', 'fees', 'server'], { analytics: 'Аналитика', purchasing: 'Закупка', fees: 'Отчисления', server: 'Сервер' }, hubCtx);
 const VIEWS = {
   dash: { m: dash, name: 'Обзор', ic: 'home' },
   orders: { m: orders, name: 'Заказы', ic: 'box' },
   messages: { m: hubMessages, name: 'Сообщения', ic: 'chat', kids: ['support', 'csupport'] },
   couriers: { m: hubCouriers, name: 'Курьеры', ic: 'map', kids: ['couriersMap', 'pay'] },
   clients: { m: clients, name: 'Клиенты', ic: 'users', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'] },
-  reports: { m: hubReports, name: 'Отчёты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], kids: ['analytics', 'purchasing', 'server'] },
+  raffles: { m: raffles, name: 'Розыгрыши', ic: 'gift', roles: ['FOUNDER', 'COOWNER', 'ADMIN'] }, // RAFFLE_PC
+  reports: { m: hubReports, name: 'Отчёты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], kids: ['analytics', 'purchasing', 'fees', 'server'] },
   support: { m: support, name: 'Поддержка', ic: 'chat', nav: false },
   csupport: { m: csupport, name: 'Связь с курьерами', ic: 'chat', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'], nav: false },
   couriersMap: { m: couriers, name: 'Карта', ic: 'map', nav: false },
   pay: { m: pay, name: 'Выплаты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'], nav: false },
   analytics: { m: analytics, name: 'Аналитика', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   purchasing: { m: purchasing, name: 'Закупка', ic: 'box', roles: ['FOUNDER', 'COOWNER'], nav: false },
+  fees: { m: fees, name: 'Отчисления', ic: 'chart', roles: ['FOUNDER', 'COOWNER'], nav: false }, // COOWNER_FEE_PC
   server: { m: health, name: 'Сервер', ic: 'pulse', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   settings: { m: settings, name: 'Настройки', ic: 'home', nav: false },
 };
-const ALIAS = { support: 'messages', csupport: 'messages', couriersMap: 'couriers', pay: 'couriers', analytics: 'reports', purchasing: 'reports', server: 'reports' };
+const ALIAS = { support: 'messages', csupport: 'messages', couriersMap: 'couriers', pay: 'couriers', analytics: 'reports', purchasing: 'reports', fees: 'reports', server: 'reports' };
 const visible = () => Object.entries(VIEWS).filter(([, v]) => v.nav !== false).filter(([, v]) => !v.roles || v.roles.includes(state.role));
 const ROLE_NAME = { FOUNDER: 'Основатель', COOWNER: 'Совладелец', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
 const root = $('#root');
@@ -65,6 +70,7 @@ function shell(me) {
       <div class="grow"></div>
       <div id="upd"></div>
       <div id="ptr" style="padding:0 14px 8px;font-size:12px;color:var(--dim)"></div>
+      ${LEGAL_FOOT}
       <div class="conn"><span class="dot" id="dot"></span><span id="ctext">На связи</span><span id="ver" style="margin-left:auto;color:var(--dim)"></span><button class="iconbtn" id="updchk" title="Проверить обновления" style="width:26px;height:26px"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
       <div class="me"><div class="avatar" style="position:relative;overflow:hidden;flex:none">${esc((me.name || '?')[0].toUpperCase())}${me.photo ? `<img src="${esc(me.photo)}" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</div>
         <div class="who"><b>${esc(me.name)}</b><small>${esc(ROLE_NAME[me.role] || me.role)}</small></div>
@@ -72,6 +78,7 @@ function shell(me) {
         <button class="iconbtn" id="out" title="Выйти">${icon('out')}</button></div>
     </aside><main><div class="top"><div><h1 id="h1"></h1><div class="sub" id="sub"></div></div><div id="citysw" style="margin-left:auto;display:flex;flex-direction:column;gap:6px;align-items:flex-end"></div></div><div class="view" id="view"></div></main>`;
   $$('.nav button').forEach((b, i) => { b.onclick = () => go(b.dataset.v); if (i < 9) b.title = 'Ctrl+' + (i + 1); });
+  bindLegal(root); // LEGAL_DOCS_API
   // HOTKEYS_V1: Ctrl+1…9 — разделы, «/» — поиск, Ctrl+R — обновить раздел
   addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
