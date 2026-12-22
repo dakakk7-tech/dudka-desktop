@@ -1,6 +1,6 @@
 {
   "name": "dudka-smoke-desktop",
-  "version": "1.13.0",
+  "version": "1.13.2",
   "description": "Дудка Smoke — управление магазином на компьютере",
   "author": "Дудка Smoke",
   "main": "main.js",
@@ -42,7 +42,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Дудка Smoke"
+      "shortcutName": "Дудка Smoke",
+      "include": "build/installer.nsh"
     },
     "artifactName": "Dudka-Smoke-Setup.${ext}",
     "publish": [
