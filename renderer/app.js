@@ -16,6 +16,7 @@ import * as settings from './settings.js';
 import { makeHub } from './hub.js';
 import * as raffles from './raffles.js'; // RAFFLE_PC
 import * as fees from './fees.js'; // COOWNER_FEE_PC
+import * as biz from './biz.js'; // BIZ_V1
 import { LEGAL_FOOT, bindLegal } from './legal.js'; // LEGAL_DOCS_API
 
 /* HUB_V1: меню сокращено с 9 до 6 пунктов, остальное во вкладках внутри разделов */
@@ -26,7 +27,7 @@ const hubCtx = {
 };
 const hubMessages = makeHub(['Сообщения', 'Клиенты и курьеры'], ['support', 'csupport'], { support: 'Клиенты', csupport: 'Курьеры' }, hubCtx);
 const hubCouriers = makeHub(['Курьеры', 'Карта и выплаты'], ['couriersMap', 'pay'], { couriersMap: 'Карта', pay: 'Выплаты' }, hubCtx);
-const hubReports = makeHub(['Отчёты', 'Аналитика, закупка, отчисления и сервер'], ['analytics', 'purchasing', 'fees', 'server'], { analytics: 'Аналитика', purchasing: 'Закупка', fees: 'Отчисления', server: 'Сервер' }, hubCtx);
+const hubReports = makeHub(['Отчёты', 'Аналитика, бизнес, закупка, отчисления и сервер'], ['analytics', 'biz', 'purchasing', 'fees', 'server'], { analytics: 'Аналитика', biz: 'Бизнес', purchasing: 'Закупка', fees: 'Отчисления', server: 'Сервер' }, hubCtx);
 const VIEWS = {
   dash: { m: dash, name: 'Обзор', ic: 'home' },
   orders: { m: orders, name: 'Заказы', ic: 'box' },
@@ -34,7 +35,7 @@ const VIEWS = {
   couriers: { m: hubCouriers, name: 'Курьеры', ic: 'map', kids: ['couriersMap', 'pay'] },
   clients: { m: clients, name: 'Клиенты', ic: 'users', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'] },
   raffles: { m: raffles, name: 'Розыгрыши', ic: 'gift', roles: ['FOUNDER', 'COOWNER', 'ADMIN'] }, // RAFFLE_PC
-  reports: { m: hubReports, name: 'Отчёты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], kids: ['analytics', 'purchasing', 'fees', 'server'] },
+  reports: { m: hubReports, name: 'Отчёты', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], kids: ['analytics', 'biz', 'purchasing', 'fees', 'server'] },
   support: { m: support, name: 'Поддержка', ic: 'chat', nav: false },
   csupport: { m: csupport, name: 'Связь с курьерами', ic: 'chat', roles: ['FOUNDER', 'COOWNER', 'ADMIN', 'MANAGER'], nav: false },
   couriersMap: { m: couriers, name: 'Карта', ic: 'map', nav: false },
@@ -42,10 +43,11 @@ const VIEWS = {
   analytics: { m: analytics, name: 'Аналитика', ic: 'chart', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   purchasing: { m: purchasing, name: 'Закупка', ic: 'box', roles: ['FOUNDER', 'COOWNER'], nav: false },
   fees: { m: fees, name: 'Отчисления', ic: 'chart', roles: ['FOUNDER', 'COOWNER'], nav: false }, // COOWNER_FEE_PC
+  biz: { m: biz, name: 'Бизнес', ic: 'chart', roles: ['FOUNDER', 'COOWNER'], nav: false }, // BIZ_V1
   server: { m: health, name: 'Сервер', ic: 'pulse', roles: ['FOUNDER', 'COOWNER', 'ADMIN'], nav: false },
   settings: { m: settings, name: 'Настройки', ic: 'home', nav: false },
 };
-const ALIAS = { support: 'messages', csupport: 'messages', couriersMap: 'couriers', pay: 'couriers', analytics: 'reports', purchasing: 'reports', fees: 'reports', server: 'reports' };
+const ALIAS = { support: 'messages', csupport: 'messages', couriersMap: 'couriers', pay: 'couriers', analytics: 'reports', purchasing: 'reports', biz: 'reports', fees: 'reports', server: 'reports' };
 const visible = () => Object.entries(VIEWS).filter(([, v]) => v.nav !== false).filter(([, v]) => !v.roles || v.roles.includes(state.role));
 const ROLE_NAME = { FOUNDER: 'Основатель', COOWNER: 'Совладелец', ADMIN: 'Администратор', MANAGER: 'Менеджер', WAREHOUSE: 'Склад' };
 const root = $('#root');
@@ -256,13 +258,17 @@ async function hideNoAccess() {
 
 /* CITY_25: вкладки городов. Основатель смотрит любой город и отдельно выбирает, что печатает этот ПК */
 const CITY_NAMES = { KMS: 'Комсомольск', AMR: 'Амурск', KHV: 'Хабаровск', ALL: 'Все' };
+// BIZ_V1: города приходят с сервера, новые появляются без обновления программы
+function takeCities(d) { for (const c of (d && d.cities) || []) { CITY_NAMES[c.id] = c.short; (window.__dudkaCities ||= {})[c.id] = c; } }
+const cityKeys = () => [...Object.keys(CITY_NAMES).filter((k) => k !== 'ALL' && (!window.__dudkaCities || window.__dudkaCities[k])), 'ALL'];
 async function drawCity(role) {
   const box = $('#citysw'); if (!box) return;
   let d = {};
   try { d = await api('GET', '/admin/city'); } catch (e) { return; }
+  takeCities(d);
   if (d.blocked) { box.innerHTML = `<span class="pill" style="background:rgba(244,63,94,.18);color:#f43f5e">${esc(d.blocked)}</span>`; return; }
   if (role !== 'FOUNDER') { box.innerHTML = `<span class="pill">📍 ${esc(CITY_NAMES[d.city] || 'Комсомольск')}</span>`; return; }
-  const row = (lbl, cur, attr) => `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="muted" style="font-size:12px">${lbl}</span>` + ['KMS', 'AMR', 'KHV', 'ALL'].map((k) => `<button class="btn ${k === cur ? 'primary' : ''}" style="padding:6px 12px" ${attr}="${k}">${CITY_NAMES[k]}</button>`).join('') + '</div>';
+  const row = (lbl, cur, attr) => `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="muted" style="font-size:12px">${lbl}</span>` + cityKeys().map((k) => `<button class="btn ${k === cur ? 'primary' : ''}" style="padding:6px 12px" ${attr}="${k}">${CITY_NAMES[k]}</button>`).join('') + '</div>';
   box.innerHTML = row('Город', d.city || 'ALL', 'data-view') + row('🖨 Печать', d.print || 'KMS', 'data-print');
   $$('[data-view]', box).forEach((b) => (b.onclick = async () => { try { await api('GET', '/admin/city/set?c=' + b.dataset.view); } catch (e) {} boot(); }));
   $$('[data-print]', box).forEach((b) => (b.onclick = async () => { try { await api('GET', '/admin/city/print?c=' + b.dataset.print); toast('Печать', 'Этот ПК печатает: ' + CITY_NAMES[b.dataset.print]); } catch (e) {} drawCity(role); }));

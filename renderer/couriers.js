@@ -191,6 +191,8 @@ export function mount(box) {
 
   Promise.all([loadMapLibre(), api('GET', '/admin/city').catch(() => ({}))]).then(([m, cd]) => {
     ml = m;
+    const cc = window.__dudkaCities && window.__dudkaCities[cd && cd.city]; // BIZ_V1: добавленный город
+    if (cc && cc.center && !CITY_CENTER[cc.id]) { CITY_CENTER[cc.id] = cc.center; CITY_TITLE[cc.id] = cc.name; }
     cityId = CITY_CENTER[cd && cd.city] ? cd.city : 'KMS';
     cityCenter = CITY_CENTER[cityId];
     map = new m.Map({ container: 'map', style: STYLE + P.theme, center: cityCenter, zoom: cd && cd.city === 'AMR' ? 12 : 11, attributionControl: { compact: true } });

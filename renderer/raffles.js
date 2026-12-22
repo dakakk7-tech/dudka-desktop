@@ -45,7 +45,7 @@ export function mount(box) {
     el.innerHTML = list.map((r) => `<div class="card" style="margin-bottom:14px;display:flex;gap:16px">
       ${r.imageUrl ? `<img src="${esc(r.imageUrl.startsWith('http') ? r.imageUrl : 'https://45-10-219-56.sslip.io' + r.imageUrl)}" style="width:120px;height:120px;object-fit:cover;border-radius:14px;flex:none" onerror="this.remove()">` : ''}
       <div style="flex:1;min-width:0">
-        <div style="display:flex;gap:10px;align-items:center"><b style="font-size:18px">${esc(r.title)}</b><span class="pill">${ST[r.status] || r.status}${{ AMR: ' · Амурск', KHV: ' · Хабаровск' }[r.city] || ''}</span></div>
+        <div style="display:flex;gap:10px;align-items:center"><b style="font-size:18px">${esc(r.title)}</b><span class="pill">${ST[r.status] || r.status}${{ AMR: ' · Амурск', KHV: ' · Хабаровск' }[r.city] || (r.city !== 'KMS' && window.__dudkaCities && window.__dudkaCities[r.city] ? ' · ' + esc(window.__dudkaCities[r.city].short) : '')}</span></div>
         <div style="margin:4px 0">Приз: <b>${esc(r.prize)}</b> · победителей ${r.winnersCount}</div>
         <div class="muted" style="font-size:13px">${r.mode === 'FREE' ? 'Без билетов · участие' : `1 билет / ${money(r.ticketPrice)} · заказы`} ${dt(r.startsAt)} — ${dt(r.endsAt)} · итоги: ${r.drawAt ? dt(r.drawAt) : 'вручную'}</div>
         <div style="margin-top:8px;display:flex;gap:18px">${r.mode === 'FREE' ? '' : `<span>Билетов: <b>${r.totalTickets}</b></span>`}<span>Участников: <b>${r.participants}</b></span></div>
