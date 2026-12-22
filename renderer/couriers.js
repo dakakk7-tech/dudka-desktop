@@ -32,7 +32,9 @@ const GEO_KEY = 'dudka-geo-v4'; // v4: старый кэш с ненайденн
 const CITY = 'Комсомольск-на-Амуре';
 const CENTER = [137.0, 50.55];
 // CITY_MAP_V1: центр карты по городу сотрудника
-const CITY_CENTER = { KMS: [137.0, 50.55], AMR: [136.9, 50.227] };
+const CITY_CENTER = { KMS: [137.0, 50.55], AMR: [136.9, 50.227], KHV: [135.08, 48.48] };
+const CITY_TITLE = { KMS: CITY, AMR: 'Амурск', KHV: 'Хабаровск' };
+let cityId = 'KMS';
 let cityCenter = CENTER;
 let geo = {};
 try { geo = JSON.parse(localStorage.getItem(GEO_KEY) || '{}'); } catch { geo = {}; }
@@ -47,8 +49,8 @@ export function geocode(addr) {
 }
 /** Адрес → запросы от точного к простому: без квартиры/подъезда/домофона, потом только улица и дом */
 function addrVariants(addr) {
-  const hasCity = /(комсомольск|владивосток|хабаровск|благовещенск|амурск|москв|петербург|новосибирск|екатеринбург)/i.test(addr);
-  const withCity = (t) => (hasCity ? [t] : [t + ', ' + (cityCenter === CITY_CENTER.AMR ? 'Амурск' : CITY), t]); // CITY_MAP_V1
+  const hasCity = /(^|[^а-яё])(комсомольск|владивосток|хабаровск|благовещенск|амурск|москва|санкт-петербург|новосибирск|екатеринбург)(?![а-яё])/i.test(addr); // «Амурский бульвар» — улица, а не город
+  const withCity = (t) => (hasCity ? [t] : [t + ', ' + CITY_TITLE[cityId], t]); // CITY_MAP_V1
   const parts = String(addr).split(',').map((x) => x.trim()).filter(Boolean);
   const clean = parts.filter((p) => !/(^|\s)(кв|квартира|под|подъезд|этаж|эт|домофон|код|офис|оф|комн)\b/i.test(p));
   const c1 = clean.join(', '), c2 = clean.slice(0, 2).join(', ');
@@ -189,7 +191,8 @@ export function mount(box) {
 
   Promise.all([loadMapLibre(), api('GET', '/admin/city').catch(() => ({}))]).then(([m, cd]) => {
     ml = m;
-    cityCenter = CITY_CENTER[cd && cd.city] || CENTER;
+    cityId = CITY_CENTER[cd && cd.city] ? cd.city : 'KMS';
+    cityCenter = CITY_CENTER[cityId];
     map = new m.Map({ container: 'map', style: STYLE + P.theme, center: cityCenter, zoom: cd && cd.city === 'AMR' ? 12 : 11, attributionControl: { compact: true } });
     map.addControl(new m.NavigationControl({ visualizePitch: true }), 'top-right');
     map.on('dragstart', () => { if (follow) { follow = null; drawList(); } });

@@ -255,14 +255,14 @@ async function hideNoAccess() {
 }
 
 /* CITY_25: вкладки городов. Основатель смотрит любой город и отдельно выбирает, что печатает этот ПК */
-const CITY_NAMES = { KMS: 'Комсомольск', AMR: 'Амурск', ALL: 'Все' };
+const CITY_NAMES = { KMS: 'Комсомольск', AMR: 'Амурск', KHV: 'Хабаровск', ALL: 'Все' };
 async function drawCity(role) {
   const box = $('#citysw'); if (!box) return;
   let d = {};
   try { d = await api('GET', '/admin/city'); } catch (e) { return; }
   if (d.blocked) { box.innerHTML = `<span class="pill" style="background:rgba(244,63,94,.18);color:#f43f5e">${esc(d.blocked)}</span>`; return; }
   if (role !== 'FOUNDER') { box.innerHTML = `<span class="pill">📍 ${esc(CITY_NAMES[d.city] || 'Комсомольск')}</span>`; return; }
-  const row = (lbl, cur, attr) => `<div style="display:flex;gap:6px;align-items:center"><span class="muted" style="font-size:12px">${lbl}</span>` + ['KMS', 'AMR', 'ALL'].map((k) => `<button class="btn ${k === cur ? 'primary' : ''}" style="padding:6px 12px" ${attr}="${k}">${CITY_NAMES[k]}</button>`).join('') + '</div>';
+  const row = (lbl, cur, attr) => `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="muted" style="font-size:12px">${lbl}</span>` + ['KMS', 'AMR', 'KHV', 'ALL'].map((k) => `<button class="btn ${k === cur ? 'primary' : ''}" style="padding:6px 12px" ${attr}="${k}">${CITY_NAMES[k]}</button>`).join('') + '</div>';
   box.innerHTML = row('Город', d.city || 'ALL', 'data-view') + row('🖨 Печать', d.print || 'KMS', 'data-print');
   $$('[data-view]', box).forEach((b) => (b.onclick = async () => { try { await api('GET', '/admin/city/set?c=' + b.dataset.view); } catch (e) {} boot(); }));
   $$('[data-print]', box).forEach((b) => (b.onclick = async () => { try { await api('GET', '/admin/city/print?c=' + b.dataset.print); toast('Печать', 'Этот ПК печатает: ' + CITY_NAMES[b.dataset.print]); } catch (e) {} drawCity(role); }));

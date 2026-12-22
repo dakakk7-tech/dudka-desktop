@@ -1,6 +1,6 @@
 {
   "name": "dudka-smoke-desktop",
-  "version": "1.13.4",
+  "version": "1.13.5",
   "description": "Дудка Smoke — управление магазином на компьютере",
   "author": "Дудка Smoke",
   "main": "main.js",
