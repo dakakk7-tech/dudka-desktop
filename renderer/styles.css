@@ -244,21 +244,17 @@ body.offline::before{content:"Нет связи с сервером — пока
 .paper .tot{display:flex;justify-content:space-between;font-size:20px;font-weight:900;margin:6px 0;padding:5px 0;border-top:2px solid #000;border-bottom:2px solid #000}
 .paper .ct{text-align:center;font-weight:900;letter-spacing:.06em}.paper .sm{text-align:center;font-size:10px;margin-top:6px}.paper .zz{text-align:center;margin-top:8px;letter-spacing:.2em}
 
-/* DUDKA_MAP_V1: неоновая карта курьеров */
-.mapwrap{background:#07070c!important;border:1px solid rgba(217,70,239,.45)!important;box-shadow:0 0 50px -12px rgba(217,70,239,.55)}
-.legend{background:rgba(7,7,12,.82)!important;border:1px solid rgba(217,70,239,.35)!important;border-radius:999px!important;padding:9px 16px!important}
-.legend i{box-shadow:0 0 8px currentColor}
-.legend i[style*="#a3e635"]{color:#a3e635}.legend i[style*="#fb923c"]{color:#fb923c}.legend i[style*="#22d3ee"]{color:#22d3ee}.legend i[style*="#f43f5e"]{color:#f43f5e}
-.cm-tag{background:rgba(7,7,12,.88)!important;border:1px solid color-mix(in srgb,var(--c,#d946ef) 70%,transparent)!important;border-radius:999px!important;box-shadow:0 0 16px color-mix(in srgb,var(--c,#d946ef) 45%,transparent)!important;backdrop-filter:blur(6px)}
-.cm{--c:#a3e635}
-.cm-pin{border:0!important;background:radial-gradient(circle at 35% 30%,#fff 0,var(--c) 45%,color-mix(in srgb,var(--c) 55%,#000) 100%)!important;box-shadow:0 0 0 3px #07070c,0 0 0 5px var(--c),0 0 28px 6px color-mix(in srgb,var(--c) 70%,transparent)!important}
-.cm-pin::after{border-top-color:var(--c)!important;filter:drop-shadow(0 0 6px var(--c))}
-.cm-pin .cm-man path,.cm-pin .cm-man circle{fill:#07070c}
-.cm-bdg{border-color:var(--c)!important;background:#07070c!important}
-.cm.lost .cm-pin{box-shadow:0 0 0 3px #07070c,0 0 0 5px #f43f5e!important}
-.cm-dest b{background:linear-gradient(95deg,#d946ef,#7c3aed)!important;color:#fff!important;border:0!important;border-radius:999px!important;box-shadow:0 0 18px rgba(217,70,239,.6)!important}
-.cm-dest .dn{border-radius:12px!important;background:#07070c!important;border:2px solid #f0abfc!important;box-shadow:0 0 20px rgba(217,70,239,.85)!important;color:#f0abfc!important}
-.cm-dest .dn::after{display:none}
-.mapwrap .maplibregl-ctrl-group{background:rgba(7,7,12,.85);border:1px solid rgba(217,70,239,.4);border-radius:14px;overflow:hidden}
-.mapwrap .maplibregl-ctrl-group button{filter:invert(1)}
-.mapwrap .maplibregl-ctrl-attrib{background:rgba(7,7,12,.6)!important;color:#8b85b0}.mapwrap .maplibregl-ctrl-attrib a{color:#8b85b0}
+/* DUDKA_MAP_V2: спокойная карта и её настройки */
+.cm.order .cm-pin::before{display:none}
+.cm.walk .cm-man{animation:none}
+.mset{position:absolute;left:12px;top:56px;z-index:4;width:290px;max-height:calc(100% - 130px);overflow:auto;display:grid;gap:10px;padding:16px;border-radius:14px;background:var(--panel);border:1px solid var(--line2);box-shadow:var(--shadow);font-size:14px}
+.mset[hidden]{display:none}
+.mset .ml{color:var(--muted);font-size:12px;margin-bottom:-6px}
+.mset .seg{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--panel2)}
+.mset .seg button{flex:1;padding:7px 4px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
+.mset .seg button.on{background:var(--line2);color:var(--text)}
+.mset label{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
+.mset input{width:18px;height:18px}
+.ms-s .cm-pin{width:32px;height:32px}.ms-s .cm-man{width:17px;height:21px}.ms-s .cm-tag,.ms-s .cm-dest b{font-size:10px;padding:2px 7px}.ms-s .cm-dest .dn{width:25px;height:25px;font-size:11px}
+.ms-l .cm-pin{width:56px;height:56px}.ms-l .cm-man{width:31px;height:39px}.ms-l .cm-tag,.ms-l .cm-dest b{font-size:15px;padding:5px 12px}.ms-l .cm-dest .dn{width:40px;height:40px;font-size:16px}
+.ms-nolabel .cm-tag{display:none}.ms-noroutes .cm-dest{display:none}

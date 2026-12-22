@@ -110,14 +110,19 @@ async function osrm(a, b) {
   return rt ? { line: rt.geometry.coordinates, km: rt.distance / 1000, min: rt.duration / 60 } : null;
 }
 
-const DASHES = [[0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0], [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5]];
+// DUDKA_MAP_V2: настройки карты хранятся на этом компьютере
+const STYLE = 'https://45-10-219-56.sslip.io/api/map/style.json?theme=';
+const DEF = { theme: 'light', d3: false, poi: false, labels: true, routes: true, trails: true, size: 'm' };
+let P = DEF;
+try { P = { ...DEF, ...JSON.parse(localStorage.getItem('dudka-map-prefs') || '{}') }; } catch (e) {}
+const saveP = () => { try { localStorage.setItem('dudka-map-prefs', JSON.stringify(P)); } catch (e) {} };
 
 export function kind(c) {
   const stale = !c.at || Date.now() - new Date(c.at).getTime() > STALE_MS;
-  if (c.lunch) return c.lunch.overdue ? ['#f43f5e', 'обед просрочен'] : ['#22d3ee', 'обед'];
+  if (c.lunch) return c.lunch.overdue ? ['#ef4444', 'обед просрочен'] : ['#3b82f6', 'обед'];
   if (stale && c.onShift) return ['#64748b', 'нет связи'];
-  if (c.orders.length) return ['#fb923c', 'с заказом'];
-  return ['#a3e635', 'свободен'];
+  if (c.orders.length) return ['#f59e0b', 'с заказом'];
+  return ['#22c55e', 'свободен'];
 }
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -146,7 +151,7 @@ export function paint(el, c, [color, label], speed) {
   el.querySelector('.cm-tag').innerHTML = esc(c.name) + (wm != null ? ` <b class="cm-tm ${wayCls(wm)}">⏱${Math.floor(wm)}м</b>` : '') + (num(c.rating) ? ` <b class="cm-st">★${num(c.rating).toFixed(1)}</b>` : '');
   const man = el.querySelector('.cm-man, .cm-img'); const has = okImg(c.thumb), want = has ? 'img' : 'svg';
   if (man && man.tagName.toLowerCase() !== want) { const t = document.createElement('div'); t.innerHTML = has ? `<img class="cm-img" src="${esc(c.thumb)}" alt="">` : MAN; man.replaceWith(t.firstChild); } else if (has && man && man.src !== c.thumb) man.src = c.thumb;
-  el.querySelector('.cm-pin').style.setProperty('--c', color); el.style.setProperty('--c', color);
+  el.querySelector('.cm-pin').style.setProperty('--c', color);
   el.classList.toggle('walk', speed > 1.5);
   el.classList.toggle('lost', label === 'нет связи');
   el.classList.toggle('order', c.orders.length > 0 && label === 'с заказом');
@@ -160,7 +165,9 @@ export function mount(box) {
   box.innerHTML = `<div style="display:grid;grid-template-columns:1fr 360px;gap:16px;height:100%;min-height:0">
     <div class="mapwrap"><div id="map"></div><div class="mapnote" id="note">Загружаю карту…</div>
       <button class="btn sm" id="all" style="position:absolute;left:12px;top:12px;z-index:2;background:rgba(10,14,19,.88)">Показать всех</button>
-      <div class="legend"><span><i style="background:#a3e635"></i>свободен</span><span><i style="background:#fb923c"></i>с заказом</span><span><i style="background:#22d3ee"></i>обед</span><span><i style="background:#f43f5e"></i>обед просрочен</span><span><i style="background:#64748b"></i>нет связи</span></div></div>
+      <button class="btn sm" id="mset" style="position:absolute;left:134px;top:12px;z-index:3;background:rgba(10,14,19,.88)">Настройки карты</button>
+      <div class="mset" id="msetp" hidden></div>
+      <div class="legend"><span><i style="background:#22c55e"></i>свободен</span><span><i style="background:#f59e0b"></i>с заказом</span><span><i style="background:#3b82f6"></i>обед</span><span><i style="background:#ef4444"></i>обед просрочен</span><span><i style="background:#64748b"></i>нет связи</span></div></div>
     <div class="card pane" style="padding:14px"><div class="scroll" id="list"></div></div></div>`;
   let map = null, ml = null, fitted = false, data = [], follow = null, sel = null, ready = false;
   const marks = new Map(), hist = new Map(), dest = new Map(), dmarks = new Map();
@@ -183,23 +190,49 @@ export function mount(box) {
   Promise.all([loadMapLibre(), api('GET', '/admin/city').catch(() => ({}))]).then(([m, cd]) => {
     ml = m;
     cityCenter = CITY_CENTER[cd && cd.city] || CENTER;
-    // DUDKA_MAP_V1: фирменная неоновая карта с сервера, наклон 3D
-    map = new m.Map({ container: 'map', style: 'https://45-10-219-56.sslip.io/api/map/style.json', center: cityCenter, zoom: cd && cd.city === 'AMR' ? 12 : 11, pitch: 48, bearing: -12, maxPitch: 70, attributionControl: { compact: true } });
+    map = new m.Map({ container: 'map', style: STYLE + P.theme, center: cityCenter, zoom: cd && cd.city === 'AMR' ? 12 : 11, attributionControl: { compact: true } });
     map.addControl(new m.NavigationControl({ visualizePitch: true }), 'top-right');
-    map.addControl(new m.FullscreenControl(), 'top-right');
     map.on('dragstart', () => { if (follow) { follow = null; drawList(); } });
-    map.on('load', () => {
+    // после смены вида карта загружает новый стиль — наши маршруты и следы добавляем заново
+    map.on('style.load', () => {
       $('#note', box)?.remove();
       map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({ id: 'routes-bg', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 20, 'line-blur': 11, 'line-opacity': 0.5 } });
+      map.addLayer({ id: 'routes-bg', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#07070c', 'line-width': 9, 'line-opacity': 0.55 } });
       map.addLayer({ id: 'routes', type: 'line', source: 'routes', filter: ['==', ['get', 'dash'], 0], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 5.5 } });
-      map.addLayer({ id: 'routes-f', type: 'line', source: 'routes', filter: ['==', ['get', 'dash'], 0], layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-opacity': 0.9, 'line-dasharray': DASHES[0] } });
       map.addLayer({ id: 'routes-s', type: 'line', source: 'routes', filter: ['==', ['get', 'dash'], 1], paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [2, 2] } });
       map.addSource('trails', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.65 } });
-      ready = true; drawMarks();
+      applyP(); ready = true; drawMarks();
     });
   }).catch(() => { const n = $('#note', box); if (n) n.textContent = 'Карта не загрузилась (нет интернета?). Список справа работает.'; });
+
+  const wrap = box.querySelector('.mapwrap');
+  function applyP() {
+    wrap.classList.toggle('ms-s', P.size === 's'); wrap.classList.toggle('ms-l', P.size === 'l');
+    wrap.classList.toggle('ms-nolabel', !P.labels); wrap.classList.toggle('ms-noroutes', !P.routes);
+    if (!map) return;
+    for (const l of (map.getStyle()?.layers || [])) {
+      const v = l.type === 'fill-extrusion' ? P.d3 : l['source-layer'] === 'poi' ? P.poi : /^routes/.test(l.id) ? P.routes : l.id === 'trails' ? P.trails : null;
+      if (v !== null) map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
+    }
+  }
+  function drawSet() {
+    const seg = (k, t, o) => `<div class="ml">${t}</div><div class="seg">${o.map(([v, n]) => `<button data-k="${k}" data-v="${v}" class="${P[k] === v ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    const chk = (k, t) => `<label><span>${t}</span><input type="checkbox" data-c="${k}" ${P[k] ? 'checked' : ''}></label>`;
+    const el = $('#msetp', box);
+    el.innerHTML = seg('theme', 'Вид карты', [['light', 'Светлая'], ['dark', 'Тёмная'], ['gray', 'Серая']]) + seg('size', 'Размер значков', [['s', 'Мелкие'], ['m', 'Средние'], ['l', 'Крупные']])
+      + chk('labels', 'Имена курьеров') + chk('routes', 'Маршруты и адреса') + chk('trails', 'След: где курьер проехал') + chk('d3', 'Объёмные дома') + chk('poi', 'Магазины, кафе, остановки') + '<button class="btn sm" data-reset>Сбросить</button>';
+    const set = (x) => {
+      const old = P; P = { ...P, ...x }; saveP(); drawSet();
+      if (map && old.theme !== P.theme) { ready = false; map.setStyle(STYLE + P.theme, { diff: false }); } else applyP();
+      if (map && old.d3 !== P.d3) map.easeTo(P.d3 ? { pitch: 50, zoom: Math.max(15, map.getZoom()) } : { pitch: 0, bearing: 0 });
+    };
+    el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => set({ [b.dataset.k]: b.dataset.v })));
+    el.querySelectorAll('[data-c]').forEach((b) => (b.onchange = () => set({ [b.dataset.c]: b.checked })));
+    el.querySelector('[data-reset]').onclick = () => set(DEF);
+  }
+  drawSet(); applyP();
+  $('#mset', box).onclick = () => { const e = $('#msetp', box); e.hidden = !e.hidden; };
 
   function drawMarks() {
     if (!map || !ready) return;
@@ -231,14 +264,14 @@ export function mount(box) {
     if (!map) return;
     if (!pts.length) { map.flyTo({ center: cityCenter, zoom: 12 }); return; }
     if (pts.length === 1) map.flyTo({ center: pts[0], zoom: 14 });
-    else { const b = new ml.LngLatBounds(pts[0], pts[0]); pts.forEach((p) => b.extend(p)); map.fitBounds(b, { padding: 90, maxZoom: 15, duration: 700, pitch: 48 }); }
+    else { const b = new ml.LngLatBounds(pts[0], pts[0]); pts.forEach((p) => b.extend(p)); map.fitBounds(b, { padding: 90, maxZoom: 15, duration: 700 }); }
   }
   $('#all', box).onclick = () => { follow = null; sel = null; fitAll(); drawList(); };
 
   function choose(id) {
     const c = data.find((x) => x.id === id);
     if (!c) return;
-    if (sel === id && follow === id) { follow = null; } else { sel = id; follow = c.lat != null ? id : null; if (map && c.lat != null) map.flyTo({ center: [c.lon, c.lat], zoom: 16.5, pitch: 58, duration: 900 }); }
+    if (sel === id && follow === id) { follow = null; } else { sel = id; follow = c.lat != null ? id : null; if (map && c.lat != null) map.flyTo({ center: [c.lon, c.lat], zoom: 16, duration: 800 }); }
     drawList();
   }
 
@@ -308,10 +341,8 @@ export function mount(box) {
     map.getSource('routes')?.setData({ type: 'FeatureCollection', features: feats });
   }
 
-  let raf, fk = 0;
+  let raf;
   const anim = () => {
-    fk = (fk + 1) % (DASHES.length * 4); // бегущие штрихи по маршруту
-    if (ready && map && fk % 4 === 0) { try { map.setPaintProperty('routes-f', 'line-dasharray', DASHES[fk / 4]); } catch (e) {} }
     for (const m of marks.values()) {
       m.cur = [m.cur[0] + (m.to[0] - m.cur[0]) * 0.12, m.cur[1] + (m.to[1] - m.cur[1]) * 0.12];
       m.marker.setLngLat(m.cur);
