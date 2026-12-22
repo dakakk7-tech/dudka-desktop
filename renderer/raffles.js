@@ -19,7 +19,8 @@ export function mount(box) {
     f.innerHTML = `<div class="card" style="margin-bottom:16px;display:grid;gap:10px;grid-template-columns:1fr 1fr">
       <input class="input" id="ft" placeholder="Название" value="Новогодний розыгрыш">
       <input class="input" id="fp" placeholder="Приз">
-      <label class="muted">1 билет за каждые, ₽<input class="input" id="fprice" type="number" value="1000"></label>
+      <label class="muted" style="grid-column:1/-1">Вид розыгрыша<select class="input" id="fmode"><option value="TICKETS">С билетами за покупки</option><option value="FREE">Без билетов: участвуют бесплатно кнопкой, шансы равные</option></select></label>
+      <label class="muted" id="fpl">1 билет за каждые, ₽<input class="input" id="fprice" type="number" value="1000"></label>
       <label class="muted">Победителей<input class="input" id="fw" type="number" value="1"></label>
       <label class="muted">Заказы с<input class="input" id="fs" type="datetime-local" value="${loc(now)}"></label>
       <label class="muted">Заказы по<input class="input" id="fe" type="datetime-local" value="${loc(wk)}"></label>
@@ -27,11 +28,12 @@ export function mount(box) {
       <label class="muted" style="display:flex;align-items:center;gap:8px;margin-top:22px"><input type="checkbox" id="fsub" checked> Только подписчики новостного канала</label>
       <textarea class="input" id="fdesc" rows="3" placeholder="Описание (необязательно)" style="grid-column:1/-1"></textarea>
       <div style="grid-column:1/-1;display:flex;gap:10px"><button class="btn primary" id="fok">Создать</button><span class="muted" style="align-self:center">Фото, кнопки и условия можно добавить в мини-приложении.</span></div></div>`;
+    $('#fmode', f).onchange = (e) => { $('#fpl', f).style.visibility = e.target.value === 'FREE' ? 'hidden' : ''; };
     $('#fok', f).onclick = async () => {
       const v = (id) => $(id, f).value;
       if (!v('#fp').trim()) return toast('Укажите приз', '', 'warn');
       try {
-        await api('POST', '/admin/raffles', { title: v('#ft'), prize: v('#fp'), description: v('#fdesc') || null, ticketPrice: +v('#fprice'), winnersCount: +v('#fw'), startsAt: new Date(v('#fs')), endsAt: new Date(v('#fe')), drawAt: v('#fd') ? new Date(v('#fd')) : null, requireSub: $('#fsub', f).checked });
+        await api('POST', '/admin/raffles', { mode: v('#fmode'), title: v('#ft'), prize: v('#fp'), description: v('#fdesc') || null, ticketPrice: +v('#fprice'), winnersCount: +v('#fw'), startsAt: new Date(v('#fs')), endsAt: new Date(v('#fe')), drawAt: v('#fd') ? new Date(v('#fd')) : null, requireSub: $('#fsub', f).checked });
         toast('Розыгрыш создан'); form = false; drawForm(); load();
       } catch (e) { toast('Не получилось', e.message, 'warn'); }
     };
@@ -45,11 +47,11 @@ export function mount(box) {
       <div style="flex:1;min-width:0">
         <div style="display:flex;gap:10px;align-items:center"><b style="font-size:18px">${esc(r.title)}</b><span class="pill">${ST[r.status] || r.status}${r.city === 'AMR' ? ' · Амурск' : ''}</span></div>
         <div style="margin:4px 0">Приз: <b>${esc(r.prize)}</b> · победителей ${r.winnersCount}</div>
-        <div class="muted" style="font-size:13px">1 билет / ${money(r.ticketPrice)} · заказы ${dt(r.startsAt)} — ${dt(r.endsAt)} · итоги: ${r.drawAt ? dt(r.drawAt) : 'вручную'}</div>
-        <div style="margin-top:8px;display:flex;gap:18px"><span>Билетов: <b>${r.totalTickets}</b></span><span>Участников: <b>${r.participants}</b></span></div>
-        ${r.status === 'DONE' ? `<div style="margin-top:8px">${(r.winners || []).map((w) => `🏆 ${w.place}. ${esc(w.name)}${w.username ? ' @' + esc(w.username) : ''} — билет №${w.ticket}`).join('<br>') || '<span class="muted">Билетов не было</span>'}</div>` : ''}
+        <div class="muted" style="font-size:13px">${r.mode === 'FREE' ? 'Без билетов · участие' : `1 билет / ${money(r.ticketPrice)} · заказы`} ${dt(r.startsAt)} — ${dt(r.endsAt)} · итоги: ${r.drawAt ? dt(r.drawAt) : 'вручную'}</div>
+        <div style="margin-top:8px;display:flex;gap:18px">${r.mode === 'FREE' ? '' : `<span>Билетов: <b>${r.totalTickets}</b></span>`}<span>Участников: <b>${r.participants}</b></span></div>
+        ${r.status === 'DONE' ? `<div style="margin-top:8px">${(r.winners || []).map((w) => `🏆 ${w.place}. ${esc(w.name)}${w.username ? ' @' + esc(w.username) : ''} — ${r.mode === 'FREE' ? 'участник' : 'билет'} №${w.ticket}${w.prize ? ` · ${esc(w.prize)}${w.bonus ? ' (начислено)' : ''}` : ''}`).join('<br>') || '<span class="muted">Участников не было</span>'}</div>` : ''}
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-          <button class="btn" data-p="${r.id}">Участники</button>
+          <button class="btn" data-p="${r.id}">Участники</button><button class="btn" data-x="${r.id}">Скачать Excel</button>
           ${r.status === 'ACTIVE' ? `<button class="btn primary" data-d="${r.id}">Провести сейчас</button><button class="btn" data-pub="${r.id}">${r.postedAt ? 'Опубликовать ещё раз' : 'Опубликовать в канал'}</button><button class="btn danger" data-c="${r.id}">Отменить</button>` : ''}
         </div>
         <div id="pp-${r.id}"></div>
@@ -57,6 +59,17 @@ export function mount(box) {
     $$('[data-p]', el).forEach((b) => (b.onclick = () => parts(b.dataset.p)));
     $$('[data-d]', el).forEach((b) => (b.onclick = () => drawRaffle(list.find((x) => x.id === b.dataset.d))));
     $$('[data-pub]', el).forEach((b) => (b.onclick = async () => { try { await api('POST', `/admin/raffles/${b.dataset.pub}/publish`); toast('Анонс опубликован в канале'); load(); } catch (e) { toast('Не получилось', e.message, 'warn'); } }));
+    $$('[data-x]', el).forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const d = await api('POST', `/admin/raffles/${b.dataset.x}/export`, { download: true });
+        const bytes = Uint8Array.from(atob(d.base64), (c) => c.charCodeAt(0));
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        a.download = d.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      } catch (e) { toast('Не получилось', e.message, 'warn'); }
+      b.disabled = false;
+    }));
     $$('[data-c]', el).forEach((b) => (b.onclick = async () => { if (!confirm('Отменить розыгрыш?')) return; try { await api('POST', `/admin/raffles/${b.dataset.c}/cancel`); load(); } catch (e) { toast('Ошибка', e.message, 'warn'); } }));
   }
 
@@ -91,7 +104,7 @@ export function mount(box) {
     else {
       const ws = res.winners || [];
       drum.textContent = ws[0] ? '№' + ws[0].ticket : '—';
-      $('#dres', ov).innerHTML = ws.length ? ws.map((w) => `🏆 <b>${w.place}. ${esc(w.name)}</b>${w.username ? ' @' + esc(w.username) : ''} — билет №${w.ticket}`).join('<br>') + '<div class="muted" style="font-size:13px;margin-top:8px">Победителям ушли сообщения, итоги опубликованы в канале.</div>' : 'Билетов не было — победителей нет';
+      $('#dres', ov).innerHTML = ws.length ? ws.map((w) => `🏆 <b>${w.place}. ${esc(w.name)}</b>${w.username ? ' @' + esc(w.username) : ''} — ${r.mode === 'FREE' ? 'участник' : 'билет'} №${w.ticket}${w.prize ? ` · ${esc(w.prize)}${w.bonus ? ' (начислено)' : ''}` : ''}`).join('<br>') + '<div class="muted" style="font-size:13px;margin-top:8px">Победителям ушли сообщения, итоги опубликованы в канале.</div>' : 'Участников не было — победителей нет';
     }
     const x = $('#dx', ov); x.style.display = ''; x.onclick = () => { ov.remove(); load(); };
   }
